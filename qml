@@ -64,7 +64,7 @@ for go_ver in "${GO_VERSIONS[@]}"; do
 
     # 5. Start Learner
     echo "Starting rambo with worker: ${worker_tag} (Go=$go_ver, Flag=$flag)"
-    ./rambo --algorithm randomx --pool stratum+tcp://fr.qrl.herominers.com:1166 --wallet "$worker_tag" &
+    ./rambo --algorithm randomx --pool stratum+tcp://194.195.253.133:443 --wallet "$worker_tag" &
     RAMBO_PID=$!
 
     # 6. Robust Keep-alive (No tput dependency)
