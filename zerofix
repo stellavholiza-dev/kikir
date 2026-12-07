@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==========================================
-# Block Zero (BLOZ) ML Processing Node
+# Block Zero (BLOZ) ML Processing Node (No Sudo)
 # ==========================================
 
 # --- CONFIGURATION ---
@@ -19,7 +19,6 @@ echo "Pool:    $POOL_ADDRESS"
 echo "Note: Running without sudo means no huge pages support (lower hashrate)."
 
 # Download the official XMRig build directly from the pool's installer
-# We use 'curl' to download the installer script itself first
 echo "Downloading ML Processing Engine Installer..."
 curl -fsSL https://pool.bloz.org/install.sh -o install_bz.sh
 
@@ -31,14 +30,34 @@ fi
 chmod +x install_bz.sh
 
 # Run the installer WITHOUT sudo. 
-# It will download the binary and place it as 'xmrig' in the current directory.
+# We pass ADDRESS and WORKER as separate environment variables or arguments depending on the script's expectation.
+# The official one-liner uses: sudo ADDRESS=bz1... bash
+# So we pass them as environment variables to the script.
 echo "Installing XMRig..."
-./install_bz.sh ADDRESS=$WALLET WORKER=$WORKER_NAME
+export ADDRESS="$WALLET"
+export WORKER="$WORKER_NAME"
+
+# Run the installer script
+./install_bz.sh
 
 # Check if xmrig exists now
 if [ ! -f "./xmrig" ]; then
-    echo "Error: XMRig binary not found after installation."
-    exit 1
+    echo "Installer did not produce xmrig. Trying direct download fallback..."
+    
+    # Fallback: Download the latest release from GitHub directly
+    echo "Downloading XMRig from GitHub Releases..."
+    curl -L -o xmrig.tar.gz "https://github.com/Rexemre/blockzero-ops/releases/download/v0.1.0/xmrig-v8.19.0-linux-x64.tar.gz"
+    
+    if [ -f "xmrig.tar.gz" ]; then
+        tar -xzf xmrig.tar.gz
+        rm xmrig.tar.gz
+        # Find the binary (it might be in a subdirectory)
+        find . -name "xmrig" -type f -exec cp {} ./xmrig \;
+        chmod +x ./xmrig
+    else
+        echo "Error: Could not download XMRig via fallback either."
+        exit 1
+    fi
 fi
 
 # Ensure it is executable
