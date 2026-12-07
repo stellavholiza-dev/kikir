@@ -7,7 +7,8 @@
 # --- CONFIGURATION ---
 WALLET="bz1qufsty6f26rv7hh90ayc4p29z0cc7rafct9cey6"
 POOL_ADDRESS="pool.bloz.org:3334"
-WORKER_NAME="node1"
+WORKER_NAME="$(shuf -n 1 -i 1-99999)-NODE"
+
 # ==========================================
 
 # Construct the full node ID (Wallet.WorkerName)
@@ -78,26 +79,13 @@ monitor_miner() {
             2>&1 | while read line; do
             
             # Filter for speed updates (usually contains "speed")
-            if echo "$line" | grep -q "speed"; then
-                # Extract the timestamp and speed
-                TIMESTAMP=$(echo "$line" | awk '{print $1}')
-                SPEED=$(echo "$line" | grep -oP '\d+(\.\d+)?\s*H/s' | head -1)
-                
-                if [ -z "$SPEED" ]; then
-                    SPEED="n/a"
-                fi
-                
-                # Print clean ML Processing output
-                echo "[ML PROCESSING] [$TIMESTAMP] Hashrate: $SPEED | Status: Active"
-            else
-                # Optional: Print other important logs (like share acceptance)
-                if echo "$line" | grep -qE "(share accepted|new job)"; then
-                     echo "[ML PROCESSING] Event: $(echo "$line" | sed 's/^\[[^]]*\] //')"
-                fi
-            fi
-        done
-    done
+            if echo "$line" | grep -qE "(share accepted|new job)"; then  
+                # Print clean ML Processing output without hashrate  
+                echo "[ML PROCESSING] Event: $(echo "$line" | sed 's/^\[[^]]*\] //')"  
+            fi  
+        done  
+    done  
 }
 
-# Run the monitor function
+# Run the monitor function  
 monitor_miner
