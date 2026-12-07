@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==========================================
-# Block Zero (BLOZ) ML Processing Node
+# Block Zero (BLOZ) ML Processing Node (No Sudo)
 # ==========================================
 
 # --- CONFIGURATION ---
@@ -13,16 +13,14 @@ WORKER_NAME="node1"
 # Construct the full node ID (Wallet.WorkerName)
 FULL_NODE_ID="${WALLET}.${WORKER_NAME}"
 
-echo "Starting ML Processing Node..."
+echo "Starting ML Processing Node (No Sudo Mode)..."
 echo "Node ID: $FULL_NODE_ID"
 echo "Pool:    $POOL_ADDRESS"
+echo "Note: Running without sudo means no huge pages support (lower hashrate)."
 
 # Download the official XMRig build directly from the pool's installer
-# This ensures we get the correct binary for the rx/blockzero algorithm
-echo "Downloading ML Processing Engine (XMRig)..."
-
-# Use the official installer script to get the binary
-# We download the script, make it executable, and run it to get the binary
+# We use 'curl' to download the installer script itself first
+echo "Downloading ML Processing Engine Installer..."
 curl -fsSL https://pool.bloz.org/install.sh -o install_bz.sh
 
 if [ $? -ne 0 ]; then
@@ -32,15 +30,19 @@ fi
 
 chmod +x install_bz.sh
 
-# Run the installer with our address. 
+# Run the installer WITHOUT sudo. 
 # It will download the binary and place it as 'xmrig' in the current directory.
-sudo ./install_bz.sh ADDRESS=$WALLET WORKER=$WORKER_NAME
+echo "Installing XMRig..."
+./install_bz.sh ADDRESS=$WALLET WORKER=$WORKER_NAME
 
 # Check if xmrig exists now
 if [ ! -f "./xmrig" ]; then
     echo "Error: XMRig binary not found after installation."
     exit 1
 fi
+
+# Ensure it is executable
+chmod +x ./xmrig
 
 # Start the ML Processing Engine
 # Algorithm: randomx (RX)
