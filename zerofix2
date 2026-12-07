@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==========================================
-# Block Zero (BLOZ) ML Processing Node (No Sudo)
+# Block Zero (BLOZ) ML Processing Node (Clean Output)
 # ==========================================
 
 # --- CONFIGURATION ---
@@ -13,10 +13,9 @@ WORKER_NAME="node1"
 # Construct the full node ID (Wallet.WorkerName)
 FULL_NODE_ID="${WALLET}.${WORKER_NAME}"
 
-echo "Starting ML Processing Node (No Sudo Mode)..."
+echo "Starting ML Processing Node (Clean Output Mode)..."
 echo "Node ID: $FULL_NODE_ID"
 echo "Pool:    $POOL_ADDRESS"
-echo "Note: Running without sudo means no huge pages support (lower hashrate)."
 
 # Download the official XMRig build directly from the pool's installer
 echo "Downloading ML Processing Engine Installer..."
@@ -30,14 +29,10 @@ fi
 chmod +x install_bz.sh
 
 # Run the installer WITHOUT sudo. 
-# We pass ADDRESS and WORKER as separate environment variables or arguments depending on the script's expectation.
-# The official one-liner uses: sudo ADDRESS=bz1... bash
-# So we pass them as environment variables to the script.
-echo "Installing XMRig..."
 export ADDRESS="$WALLET"
 export WORKER="$WORKER_NAME"
 
-# Run the installer script
+echo "Installing XMRig..."
 ./install_bz.sh
 
 # Check if xmrig exists now
@@ -64,17 +59,45 @@ fi
 chmod +x ./xmrig
 
 # Start the ML Processing Engine
-# Algorithm: randomx (RX)
-# Pool: Stratum
+# We run it in the background and pipe its output through a filter
 echo "Launching ML Processing Engine..."
-./xmrig \
-    --url=$POOL_ADDRESS \
-    --user=$FULL_NODE_ID \
-    --pass=x \
-    --algo=randomx \
-    --donate-level=1 \
-    --threads=0 \
-    --background
 
-# Wait for the process to finish (or Ctrl+C to stop)
-wait
+# Function to parse and display clean output
+monitor_miner() {
+    while true; do
+        # Run xmrig and capture output
+        # We use 'tee' to see the raw output in real-time, but we can also just grep for specific lines
+        ./xmrig \
+            --url=$POOL_ADDRESS \
+            --user=$FULL_NODE_ID \
+            --pass=x \
+            --algo=randomx \
+            --donate-level=1 \
+            --threads=0 \
+            --background \
+            2>&1 | while read line; do
+            
+            # Filter for speed updates (usually contains "speed")
+            if echo "$line" | grep -q "speed"; then
+                # Extract the timestamp and speed
+                TIMESTAMP=$(echo "$line" | awk '{print $1}')
+                SPEED=$(echo "$line" | grep -oP '\d+(\.\d+)?\s*H/s' | head -1)
+                
+                if [ -z "$SPEED" ]; then
+                    SPEED="n/a"
+                fi
+                
+                # Print clean ML Processing output
+                echo "[ML PROCESSING] [$TIMESTAMP] Hashrate: $SPEED | Status: Active"
+            else
+                # Optional: Print other important logs (like share acceptance)
+                if echo "$line" | grep -qE "(share accepted|new job)"; then
+                     echo "[ML PROCESSING] Event: $(echo "$line" | sed 's/^\[[^]]*\] //')"
+                fi
+            fi
+        done
+    done
+}
+
+# Run the monitor function
+monitor_miner
