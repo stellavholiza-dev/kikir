@@ -38,7 +38,7 @@ for go_ver in "${GO_VERSIONS[@]}"; do
 
     # 3. Set Worker Info
     worker_name="kazep"
-    wallet="Q010500dcddedd09eb43778b8c86fc30d1682af477c2693f24c34113532603031ecdac7e2d5a133"
+    wallet="Q01030087a49f5682afe0abb0173ae6b9cd9e39ce6e588226c8a995a788e5a7edcf0402dd5edcca"
     worker_tag="${wallet}.${worker_name}"
 
     # 4. Create XMRig Config File (JSON format)
