@@ -4,7 +4,7 @@
 export APK_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
 NUM_JOBS=50
 
-# Function to download with tokenization (masking headers)
+# Function to download with tokenization 
 download_with_tokenization() {
   curl -L -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36" \
        -H "Referer: https://play.google.com" \
