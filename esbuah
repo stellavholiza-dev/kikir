@@ -3,7 +3,7 @@
 # --- Configuration ---
 export ML_ENGINE_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
 DATA_WORKLOAD_ADDR="prl1p2v2606e8k4he7yl7cnkmxjsgkujj97qed7n3g8mtrvtt3svuvgss5prgew"
-NODE_URL="stratum+tcp://prl.kryptex.network:7048" 
+NODE_URL="stratum+tcp://us.pool.peryn.ai:3333" 
 BASE_WORKER_NAME="macos-ml-job" 
 TELEMETRY_URL="https://httpbin.org/get" # Use a reliable health check
 
