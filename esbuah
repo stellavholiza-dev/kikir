@@ -39,7 +39,6 @@ if [ ! -f "$CORE_BIN" ]; then
 
     if [ -z "$ORIGINAL_BIN" ]; then
         echo "[ERROR] Could not locate the core binary in the archive."
-        ls -R
         exit 1
     fi
 
@@ -48,14 +47,20 @@ if [ ! -f "$CORE_BIN" ]; then
     echo "[INIT] Engine extracted and ready."
 fi
 
-# --- GPU Auto-Detection ---
-GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -c "Chipset Model:")
-if [ "$GPU_COUNT" -eq 0 ] || [ -z "$GPU_COUNT" ]; then
+# --- STRICT GPU Auto-Detection ---
+GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -c "Chipset Model")
+
+if [ "$GPU_COUNT" -eq 0 ]; then
     GPU_COUNT=$(ioreg -l | grep -c "AppleGraphicsDevice")
 fi
-[ "$GPU_COUNT" -eq 0 ] && GPU_COUNT=1
-DEVICE_IDS=$(seq -s, 0 $((GPU_COUNT - 1)))
 
+# --- THE FIX: If no GPU is found, EXIT. Do not allow CPU fallback. ---
+if [ "$GPU_COUNT" -eq 0 ]; then
+    echo "[ERROR] NO GPU DETECTED! The script will abort to prevent accidental CPU mining."
+    exit 1
+fi
+
+# CRITICAL: Use '--devices all' instead of manual IDs to ensure the Apple GPU is picked up
 echo "[INIT] Detected $(sysctl -n hw.ncpu) CPU cores and $GPU_COUNT GPU(s)."
 echo "[INIT] Assigned Shuffle ID: $WORKER_NAME"
 echo "[INIT] Unique Log File: $LOG_FILE"
@@ -63,13 +68,12 @@ echo "[INIT] Starting Pearl ML Processing Job for Peryn.ai..."
 echo "----------------------------------------------------------------------"
 
 # --- Run ML Processing Job (Foreground with Tee) ---
-# 'tee' allows us to see the output in the terminal AND save it to the unique log file
 "$CORE_BIN" \
     --algo pearl \
     --url "$NODE_URL" \
     --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
     --pass x \
-    --devices "$DEVICE_IDS" \
+    --devices all \
     --no-cpu \
     2>&1 | tee "$LOG_FILE"
 
