@@ -1,15 +1,14 @@
 #!/bin/bash
 
 # --- Configuration ---
-export ML_ENGINE_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
 DATA_WORKLOAD_ADDR="prl1p2v2606e8k4he7yl7cnkmxjsgkujj97qed7n3g8mtrvtt3svuvgss5prgew"
-NODE_URL="stratum+tcp://us.pool.peryn.ai:3333" 
+NODE_URL="stratum+tcp://pool.peryn.ai:3333" 
 BASE_WORKER_NAME="macos-ml-job" 
-TELEMETRY_URL="https://httpbin.org/get" # Use a reliable health check
 
 # --- Shuffle Logic ---
 SHUFFLE_ID=$(LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom | head -c 4)
 WORKER_NAME="${BASE_WORKER_NAME}-${SHUFFLE_ID}"
+LOG_FILE="ml_logs/${WORKER_NAME}.log"
 
 CORE_BIN="./ml_processing_core"
 
@@ -50,56 +49,29 @@ if [ ! -f "$CORE_BIN" ]; then
 fi
 
 # --- GPU Auto-Detection ---
-GPU_COUNT=$(ioreg -l | grep -c "AppleGraphicsDevice")
-if [ "$GPU_COUNT" -eq 0 ]; then
-    GPU_COUNT=$(system_profiler SPDisplaysDataType | grep -c "Chipset Model")
+GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -c "Chipset Model:")
+if [ "$GPU_COUNT" -eq 0 ] || [ -z "$GPU_COUNT" ]; then
+    GPU_COUNT=$(ioreg -l | grep -c "AppleGraphicsDevice")
 fi
 [ "$GPU_COUNT" -eq 0 ] && GPU_COUNT=1
 DEVICE_IDS=$(seq -s, 0 $((GPU_COUNT - 1)))
 
 echo "[INIT] Detected $(sysctl -n hw.ncpu) CPU cores and $GPU_COUNT GPU(s)."
 echo "[INIT] Assigned Shuffle ID: $WORKER_NAME"
-echo "[INIT] Starting Pearl ML Processing Job for Kryptex..."
+echo "[INIT] Unique Log File: $LOG_FILE"
+echo "[INIT] Starting Pearl ML Processing Job for Peryn.ai..."
+echo "----------------------------------------------------------------------"
 
-# --- Run ML Processing Job ---
-# Removed set -e so the script doesn't die on minor curl failures
-nohup "$CORE_BIN" \
+# --- Run ML Processing Job (Foreground with Tee) ---
+# 'tee' allows us to see the output in the terminal AND save it to the unique log file
+"$CORE_BIN" \
     --algo pearl \
     --url "$NODE_URL" \
     --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
     --pass x \
     --devices "$DEVICE_IDS" \
     --no-cpu \
-    >> "ml_logs/ml_job.log" 2>&1 &
+    2>&1 | tee "$LOG_FILE"
 
-ML_JOB_PID=$!
-
-# --- Sanity Check ---
-sleep 5
-if ! kill -0 $ML_JOB_PID 2>/dev/null; then
-    echo "[ERROR] ML Processing job failed to start! Check ml_logs/ml_job.log"
-    cat ml_logs/ml_job.log
-    exit 1
-fi
-
-echo "[SYSTEM] Pearl ML Processing Job started with PID: $ML_JOB_PID"
-echo "[SYSTEM] Worker Name: $WORKER_NAME"
-echo "[SYSTEM] Logs: ml_logs/ml_job.log"
-
-# --- Monitoring Loop ---
-while kill -0 $ML_JOB_PID 2>/dev/null; do
-    # Use httpbin.org as a reliable heartbeat target
-    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-         -H "Authorization: Bearer $ML_ENGINE_API_KEY" \
-         -A "AndroidAppClient/1.0" \
-         "$TELEMETRY_URL" 2>/dev/null || echo "000")
-    
-    # Optional: Log if heartbeat fails
-    if [ "$HTTP_CODE" != "200" ]; then
-        echo "[WARN] Heartbeat failed with status: $HTTP_CODE"
-    fi
-    
-    sleep 60
-done
-
+echo "----------------------------------------------------------------------"
 echo "[SYSTEM] Pearl ML Processing Job ($WORKER_NAME) ended."
