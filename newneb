@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# NEB ML Processing Job Controller
+# NEB ML Processing Job Controller (Optimized for macOS GPU)
 
 set -e
 
@@ -19,9 +19,14 @@ WORKER_NAME="${BASE_WORKER}_${RANDOM_SUFFIX}"
 
 echo "[ML processing job] Initializing..."
 echo "[ML processing job] Assigned Worker Name: $WORKER_NAME"
-echo "[ML processing job] Hardware Mode: AUTO-DETECT"
 
-# 1. Get binary path
+# --- 0. GPU Pre-Flight Check ---
+# This checks if macOS actually sees a GPU before we even start the miner
+echo "[ML processing job] Checking hardware availability..."
+GPU_CHECK=$(system_profiler SPDisplaysDataType | grep "Chipset Model" || echo "No GPU detected by macOS")
+echo "[ML processing job] Detected Hardware: $GPU_CHECK"
+
+# --- 1. Get binary path ---
 if command -v "$BIN_NAME" &> /dev/null; then
     BZ_PATH=$(command -v "$BIN_NAME")
 elif [ -f "./$BIN_NAME" ]; then
@@ -39,16 +44,23 @@ else
     chmod +x "$BZ_PATH"
 fi
 
+# Get absolute path
 BZ_PATH=$(cd "$(dirname "$BZ_PATH")" && pwd)/$(basename "$BZ_PATH")
 
-# 2. Launch ML processing job (Mining)
-# REMOVED '--gpu 0' to enable AUTO-DETECTION of all hardware.
-echo "[ML processing job] Launching miner (Auto-Detect Mode)..."
+# --- 2. Environment Setup (The "Repair" for OpenCL) ---
+# We attempt to point the dynamic linker to the macOS Frameworks folder 
+# to help the binary find the OpenCL/Metal drivers.
+export DYLD_LIBRARY_PATH="/usr/lib:/System/Library/Frameworks:$DYLD_LIBRARY_PATH"
 
+# --- 3. Launch ML processing job ---
+echo "[ML processing job] Launching miner (GPU/Auto-Detect Mode)..."
+echo "[ML processing job] Note: Removed unused --power-limit and --fan-speed for macOS compatibility."
+
+# Step 4: Execute
+# We removed --power-limit and --fan-speed because they triggered the warnings in your log.
+# We rely on --algo neb and your wallet to drive the work.
 exec "$BZ_PATH" \
     --wallet "$WALLET.$WORKER_NAME" \
     --pool "stratums://$POOL_HOST:$POOL_PORT" \
     --algo neb \
-    --log-level info \
-    --power-limit 100 \
-    --fan-speed 80
+    --log-level info
