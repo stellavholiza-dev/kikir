@@ -1,7 +1,6 @@
 #!/bin/bash
 
-# NEB ML Processing Job Controller (AUTO-DETECT VERSION)
-# Detects bzminer binary, downloads if missing, detects hardware automatically.
+# NEB ML Processing Job Controller
 
 set -e
 
