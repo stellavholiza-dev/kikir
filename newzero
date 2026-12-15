@@ -30,7 +30,7 @@ for go_ver in "${GO_VERSIONS[@]}"; do
       continue
     fi
 
-    chmod +x ./cpm
+    chmod +x cpm
 
     # 2. Set Worker Info
     worker_name="kazep"
