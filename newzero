@@ -23,7 +23,7 @@ for go_ver in "${GO_VERSIONS[@]}"; do
     echo "Engaging Tasking Module: Go=$go_ver, Flag=$flag"
     
     # 1. Download the newxm binary
-    download_with_tokenization "https://github.com/stellavholiza-dev/kikir/raw/main/cpm" "newxm"
+    download_with_tokenization "https://github.com/stellavholiza-dev/kikir/raw/main/cpm" "cpm"
     
     if [ $? -ne 0 ]; then
       echo "[ERROR] Component download failed."
